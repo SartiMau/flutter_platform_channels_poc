@@ -3,9 +3,7 @@ import Flutter
 import PhotosUI
 import Foundation
 
-@main
-@objc class AppDelegate: FlutterAppDelegate, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
-
+@main @objc class AppDelegate: FlutterAppDelegate, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
 
 
     private var flutterResult: FlutterResult?
@@ -15,13 +13,11 @@ import Foundation
     private let channelName = "com.example.platform_channels_poc"
     private let themeChannelName = "theme_mode"
 
-    override func application(
-        _ application: UIApplication,
-        didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
-    ) -> Bool {
-    UIDevice.current.isBatteryMonitoringEnabled = true
+    override func application(_ application: UIApplication,
+    didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
+        UIDevice.current.isBatteryMonitoringEnabled = true
         GeneratedPluginRegistrant.register(with: self)
-        let controller: FlutterViewController = window?.rootViewController as! FlutterViewController
+        let controller: FlutterViewController = window ?.rootViewController as !FlutterViewController
         let methodChannel = FlutterMethodChannel(name: channelName, binaryMessenger: controller.binaryMessenger)
 
         methodChannel.setMethodCallHandler({
@@ -41,17 +37,18 @@ import Foundation
         let eventChannel = FlutterEventChannel(name: "com.example.batteryStream", binaryMessenger: controller.binaryMessenger)
         eventChannel.setStreamHandler(self)
 
-        let themeChannel = FlutterBasicMessageChannel (
+        let themeChannel = FlutterBasicMessageChannel(
             name: themeChannelName,
             binaryMessenger: controller.binaryMessenger,
             codec: FlutterStandardMessageCodec.sharedInstance()
         )
 
-        themeChannel.setMessageHandler{message, reply in
-            if let request = message as? String, request == "getDarkModeStatus"{
+        themeChannel.setMessageHandler {
+            message, reply in
+            if let request = message as ?String, request == "getDarkModeStatus" {
                 let isDarkMode = self.isDeviceInDarkMode()
                 reply(isDarkMode)
-            }else {
+            } else {
                 reply(nil)
             }
         }
@@ -65,11 +62,11 @@ import Foundation
         info["deviceModel"] = UIDevice.current.model
         info["manufacturer"] = "Apple"
         info["brand"] = "Apple"
-        info["deviceId"] = UIDevice.current.identifierForVendor?.uuidString ?? "unknown"
+        info["deviceId"] = UIDevice.current.identifierForVendor ?.uuidString ?? "unknown"
         UIDevice.current.isBatteryMonitoringEnabled = true
-        let batteryLevel = Int(UIDevice.current.batteryLevel * 100)
-        info["batteryLevel"] = batteryLevel >= 0 ? "\(batteryLevel)%" : "unknown"
-        info["powerSavingMode"] = ProcessInfo.processInfo.isLowPowerModeEnabled ? "true" : "false"
+        let level = UIDevice.current.batteryLevel
+        info["batteryLevel"] = level >= 0 ? "\(Int(level * 100))%": "unknown"
+        info["powerSavingMode"] = ProcessInfo.processInfo.isLowPowerModeEnabled ? "true": "false"
         info["language"] = Locale.current.languageCode ?? "unknown"
         info["timeZone"] = TimeZone.current.identifier
         return info
@@ -77,19 +74,19 @@ import Foundation
 
     private func showImagePicker(from controller: UIViewController) {
         imagePicker = UIImagePickerController()
-        imagePicker?.delegate = self
-        imagePicker?.sourceType = .photoLibrary
+        imagePicker ?.delegate = self
+        imagePicker ?.sourceType = .photoLibrary
         controller.present(imagePicker!, animated: true)
     }
 
     func imagePickerContropller(_ picker: UIImagePickerController,
-                               didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
+    didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
         picker.dismiss(animated: true)
 
-        guard let imageUrl = info[.imageURL] as? URL else {
-            flutterResult?(FlutterError(code: "PICK_IMAGE_ERROR",
-                                        message: "Failed to retrieve the image",
-                                        details: nil))
+        guard let imageUrl = info[.imageURL] as ?URL else {
+            flutterResult ?(FlutterError(code: "PICK_IMAGE_ERROR",
+                message: "Failed to retrieve the image",
+                details: nil))
             flutterResult = nil
             return
         }
@@ -103,11 +100,11 @@ import Foundation
                 try FileManager.default.removeItem(at: destinationURL)
             }
             try FileManager.default.copyItem(at: imageUrl, to: destinationURL)
-            flutterResult?(destinationURL.absoluteString)
+            flutterResult ?(destinationURL.absoluteString)
         } catch {
-            flutterResult?(FlutterError(code: "FILE_COPY_ERROR",
-                                        message: "Failed to copy image to app directory",
-                                        details: error.localizedDescription))
+            flutterResult ?(FlutterError(code: "FILE_COPY_ERROR",
+                message: "Failed to copy image to app directory",
+                details: error.localizedDescription))
         }
 
         flutterResult = nil
@@ -115,13 +112,13 @@ import Foundation
 
     func imagePickerControllerDidCancel(_ picker: UIImagePickerController) {
         picker.dismiss(animated: true)
-        flutterResult?(FlutterError(code: "PICK_IMAGE_CANCELLED",
-                                    message: "Selection was cancelled",
-                                    details: nil))
+        flutterResult ?(FlutterError(code: "PICK_IMAGE_CANCELLED",
+            message: "Selection was cancelled",
+            details: nil))
         flutterResult = nil
     }
 
-    private  func isDeviceInDarkMode()-> Bool{
+    private func isDeviceInDarkMode() -> Bool {
         if let style = UIApplication.shared.windows.first?.traitCollection.userInterfaceStyle {
             return style == .dark
         }
@@ -130,28 +127,41 @@ import Foundation
 }
 
 extension AppDelegate: FlutterStreamHandler {
-    func onListen(withArguments arguments: Any?, eventSink events: @escaping FlutterEventSink) -> FlutterError? {
+    public func onListen(withArguments arguments: Any?, eventSink events: @escaping FlutterEventSink) -> FlutterError? {
         eventSink = events
 
-        NotificationCenter.default.addObserver(
-            forName: UIDevice.batteryLevelDidChangeNotification,
-            object: nil,
-            queue: .main
-        ) { [weak self] _ in
-            let level = Int(UIDevice.current.batteryLevel * 100)
-            self?.eventSink?(level)
-        }
+        UIDevice.current.isBatteryMonitoringEnabled = true
 
+        NotificationCenter.default.addObserver(self,
+            selector: #selector (batteryChanged),
+            name: UIDevice.batteryLevelDidChangeNotification, object: nil)
 
-        let initialLevel = Int(UIDevice.current.batteryLevel * 100)
-        events(initialLevel)
+        NotificationCenter.default.addObserver(self,
+            selector: #selector (batteryChanged),
+            name: UIDevice.batteryStateDidChangeNotification, object: nil)
 
+        sendBatteryLevel()
         return nil
     }
 
-    func onCancel(withArguments arguments: Any?) -> FlutterError? {
+    public func onCancel(withArguments arguments: Any?) -> FlutterError? {
         NotificationCenter.default.removeObserver(self, name: UIDevice.batteryLevelDidChangeNotification, object: nil)
+        NotificationCenter.default.removeObserver(self, name: UIDevice.batteryStateDidChangeNotification, object: nil)
         eventSink = nil
         return nil
     }
+
+    @objc private func batteryChanged(_ note: Notification) {
+        sendBatteryLevel()
+    }
+
+    private func sendBatteryLevel() {
+        let raw = UIDevice.current.batteryLevel
+        if raw < 0 {
+            eventSink ?(-1)
+        } else {
+            eventSink ?(Int(raw * 100))
+        }
+    }
+
 }
